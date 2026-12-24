@@ -145,22 +145,19 @@ def _send_listens_to_queue(listen_type, listens):
             publish_data_to_queue(chunk, exchange, declare=declare, mandatory=mandatory)
 
 
-def _raise_error_if_has_unicode_null(value, listen):
-    if isinstance(value, str) and '\x00' in value:
-        raise APIBadRequest("{} contains a unicode null".format(value), listen)
-
-
 def check_for_unicode_null_recursively(listen: Dict):
-    """ Checks for unicode null in all items in the dict, including inside
-    nested dicts and lists."""
-    for key, value in listen.items():
+    """Reject unicode nulls in values at any depth in the listen."""
+    def check(value):
         if isinstance(value, dict):
-            check_for_unicode_null_recursively(value)
+            for item in value.values():
+                check(item)
         elif isinstance(value, list):
             for item in value:
-                _raise_error_if_has_unicode_null(item, listen)
-        else:
-            _raise_error_if_has_unicode_null(value, listen)
+                check(item)
+        elif isinstance(value, str) and '\x00' in value:
+            raise APIBadRequest("{} contains a unicode null".format(value), listen)
+
+    check(listen)
 
 
 def validate_listen(listen: Dict, listen_type) -> Dict:
