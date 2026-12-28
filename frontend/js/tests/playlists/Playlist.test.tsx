@@ -2,6 +2,7 @@ import * as React from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import APIService from "../../src/utils/APIService";
 import PlaylistPage, {
   syncShuffledTracksWithPlaylist,
 } from "../../src/playlists/Playlist";
@@ -237,5 +238,99 @@ describe("syncShuffledTracksWithPlaylist", () => {
       a1,
       b,
     ]);
+  });
+});
+
+describe("Playlist track removal", () => {
+  const removeAction = { name: "Remove from playlist" };
+
+  async function renderDuplicates(
+    shouldSucceed = true,
+    name = playlist.playlist.creator
+  ) {
+    const api = new APIService("");
+    const remove = jest.spyOn(api, "deletePlaylistItems");
+    const track = playlist.playlist.track[0];
+    const savedTracks = [track, track];
+    if (shouldSucceed) {
+      remove.mockImplementation(
+        async (_token, _playlist, _recording, index) => {
+          savedTracks.splice(index, 1);
+          return 200;
+        }
+      );
+    } else {
+      remove.mockRejectedValue(new Error("Removal failed"));
+    }
+    const loader = jest.fn(() => ({
+      playlist: {
+        playlist: {
+          ...playlist.playlist,
+          track: savedTracks.map((savedTrack) => ({ ...savedTrack })),
+        },
+      },
+    }));
+    const removalRouter = createMemoryRouter(
+      [{ path: "/playlist/:playlistID/", element: <PlaylistPage />, loader }],
+      { initialEntries: ["/playlist/123/"] }
+    );
+    renderWithProviders(
+      <RouterProvider router={removalRouter} />,
+      { APIService: api, currentUser: { name, auth_token: "test", id: 1 } },
+      { wrapper: ReactQueryWrapper },
+      false
+    );
+    await screen.findByTestId("playlist");
+    return { remove, loader };
+  }
+
+  it("removes the selected occurrence of a repeated recording", async () => {
+    const { remove, loader } = await renderDuplicates();
+    await userEvent.click(screen.getAllByRole("menuitem", removeAction)[1]);
+    expect(remove).toHaveBeenCalledWith(
+      "test",
+      "4245ccd3-4f0d-4276-95d6-2e09d87b5546",
+      "385f4381-0f6d-47a0-bc56-07570374f650",
+      1
+    );
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Vibe Killer")).toBeInTheDocument();
+    expect(screen.getAllByTestId("listen")).toHaveLength(1);
+  });
+
+  it("uses the playlist index when removing a shuffled track", async () => {
+    const { remove } = await renderDuplicates();
+    const random = jest.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "Sort playlist tracks by" }),
+        "shuffle"
+      );
+    } finally {
+      random.mockRestore();
+    }
+    await userEvent.click(screen.getAllByRole("menuitem", removeAction)[0]);
+    expect(remove).toHaveBeenCalledWith(
+      "test",
+      "4245ccd3-4f0d-4276-95d6-2e09d87b5546",
+      "385f4381-0f6d-47a0-bc56-07570374f650",
+      1
+    );
+    expect(screen.getAllByTestId("listen")).toHaveLength(1);
+  });
+
+  it("keeps both occurrences when removal fails", async () => {
+    const { remove, loader } = await renderDuplicates(false);
+    await userEvent.click(screen.getAllByRole("menuitem", removeAction)[1]);
+    expect(await screen.findByText("Removal failed")).toBeInTheDocument();
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByTestId("listen")).toHaveLength(2);
+  });
+
+  it("hides removal from read-only viewers", async () => {
+    await renderDuplicates(true, "viewer");
+    expect(screen.getAllByTestId("listen")).toHaveLength(2);
+    expect(screen.queryAllByRole("menuitem", removeAction)).toHaveLength(0);
   });
 });

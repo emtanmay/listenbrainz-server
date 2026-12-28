@@ -1,4 +1,4 @@
-import { chunk, findIndex, uniqBy } from "lodash";
+import { chunk, uniqBy } from "lodash";
 import * as React from "react";
 
 import {
@@ -504,8 +504,11 @@ export default function PlaylistPage() {
       alertNotAuthorized();
       return;
     }
+    const trackIndex = tracks.indexOf(trackToDelete);
+    if (trackIndex === -1) {
+      return;
+    }
     const recordingMBID = getRecordingMBIDFromJSPFTrack(trackToDelete);
-    const trackIndex = findIndex(tracks, trackToDelete);
     try {
       const status = await APIService.deletePlaylistItems(
         currentUser.auth_token,

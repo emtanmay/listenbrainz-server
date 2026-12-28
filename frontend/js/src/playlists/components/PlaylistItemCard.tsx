@@ -59,6 +59,7 @@ export default class PlaylistItemCard extends React.Component<
     if (canEdit && isFunction(removeTrackFromPlaylist)) {
       additionalMenuItems = [
         <ListenControl
+          key="remove-from-playlist"
           title="Remove from playlist"
           text="Remove from playlist"
           icon={faMinusCircle}
