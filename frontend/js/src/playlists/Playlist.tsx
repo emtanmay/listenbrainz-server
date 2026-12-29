@@ -1,4 +1,4 @@
-import { chunk, findIndex, uniqBy } from "lodash";
+import { chunk, uniqBy } from "lodash";
 import * as React from "react";
 
 import {
@@ -222,7 +222,7 @@ export default function PlaylistPage() {
       default:
         return base;
     }
-  }, [sortKey, tracks]);
+  }, [sortKey, tracks, getTieBreaker]);
 
   const displayedTracks =
     sortKey === "shuffle" && shuffledTracks ? shuffledTracks : sortedTracks;
@@ -504,8 +504,11 @@ export default function PlaylistPage() {
       alertNotAuthorized();
       return;
     }
+    const trackIndex = tracks.indexOf(trackToDelete);
+    if (trackIndex === -1) {
+      return;
+    }
     const recordingMBID = getRecordingMBIDFromJSPFTrack(trackToDelete);
-    const trackIndex = findIndex(tracks, trackToDelete);
     try {
       const status = await APIService.deletePlaylistItems(
         currentUser.auth_token,
@@ -514,14 +517,18 @@ export default function PlaylistPage() {
         trackIndex
       );
       if (status === 200) {
-        tracks.splice(trackIndex, 1);
         const newPlaylist = {
           ...playlist,
-          track: [...tracks],
+          track: tracks.filter((_, index) => index !== trackIndex),
         };
+        setPlaylist(newPlaylist);
+        // Drop this occurrence before revalidation matches duplicates by MBID.
+        setShuffledTracks((previous) =>
+          previous ? previous.filter((track) => track !== trackToDelete) : null
+        );
         removeTrackFromAmbientQueue({
           track: trackToDelete,
-          index: -1,
+          index: trackIndex,
         });
         emitPlaylistChanged(newPlaylist);
         revalidator.revalidate();
