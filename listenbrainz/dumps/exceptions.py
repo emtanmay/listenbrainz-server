@@ -1,2 +1,0 @@
-class SchemaMismatchException(Exception):
-    pass
